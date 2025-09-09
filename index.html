@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Arnob CODE EDITOR</title>
+    <style>
+      * {
+        margin: 0;
+      }
+      body {
+        background-color: black;
+      }
+      .container {
+        height: 600px;
+        width: 100vw;
+        background-color: rgb(7, 0, 40);
+      }
+      .container ul {
+        list-style-type: none;
+        padding: 0;
+        margin: 0;
+      }
+      .container ul li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 20px;
+      }
+      .container ul li code {
+        color: white;
+        font-size: 16px;
+        font-variant-numeric: tabular-nums;
+        font-family: monospace;
+        width: 2ch;
+        text-align: right;
+      }
+
+      /* overlay wrapper */
+      .input-wrapper {
+        position: relative;
+        flex: 1;
+        height: 20px;
+        font-family: monospace;
+        font-size: 16px;
+      }
+
+      .highlight-layer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        white-space: pre;
+        overflow: hidden;
+        pointer-events: none;
+        padding-left: 2px;
+        color: white;
+      }
+
+      .input-overlay {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        border: none;
+        outline: none;
+        background: transparent;
+        color: transparent; /* caret stays visible but text is transparent */
+        caret-color: white;
+        padding-left: 2px;
+        font-family: inherit;
+        font-size: inherit;
+      }
+
+      .highlight {
+        color: red;
+        font-weight: bold;
+      }
+
+      .function {
+        color: orange;
+      }
+
+      .bracketBox {
+        border: 0.5px solid white;
+        display: inline-block;
+        background-color: rgb(240, 248, 255, 0.6);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <ul id="writing_ul">
+        <li>
+          <code>1</code>
+          <div class="input-wrapper">
+            <div class="highlight-layer"></div>
+            <input type="text" class="input-overlay" id="0" />
+          </div>
+        </li>
+      </ul>
+    </div>
+
+    <script>
+      const ul = document.getElementById("writing_ul");
+      const keywords = [
+        "const",
+        "let",
+        "int",
+        "var",
+        "return",
+        "if",
+        "else",
+        "for",
+        "while",
+      ];
+      const functions = [
+        "console",
+        "log",
+        "alert",
+        "prompt",
+        "document",
+        "function",
+        "addEventListener",
+        "querySelector",
+        "createElement",
+        "appendChild",
+        "removeChild",
+      ];
+      const brackets = ["{", "}", "(", ")", "[", "]"];
+      let line = 1;
+
+      // --- Highlight function ---
+      function highlightText(text) {
+        let result = text
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+        keywords.forEach((word) => {
+          const regex = new RegExp("\\b(" + word + ")\\b", "gi");
+          result = result.replace(regex, `<span class="highlight">$1</span>`);
+        });
+        functions.forEach((word) => {
+          const regex = new RegExp("\\b(" + word + ")\\b", "gi");
+          result = result.replace(regex, `<span class="function">$1</span>`);
+        });
+        brackets.forEach((bracket) => {
+          const regex = new RegExp("\\" + bracket, "g");
+          result = result.replace(
+            regex,
+            `<span class="bracketBox">${bracket}</span>`
+          );
+        });
+        return result;
+      }
+
+      // --- Bind overlay input to highlight layer ---
+      function bindOverlay(input, highlightLayer) {
+        input.addEventListener("input", () => {
+          highlightLayer.innerHTML = highlightText(input.value);
+        });
+      }
+
+      // bind first line
+      bindOverlay(
+        document.querySelector(".input-overlay"),
+        document.querySelector(".highlight-layer")
+      );
+
+      // --- History system ---
+      let history = [];
+      let historyIndex = -1;
+
+      function saveHistory() {
+        const state = Array.from(ul.children).map(
+          (li) => li.querySelector(".input-overlay").value
+        );
+        if (
+          historyIndex === -1 ||
+          JSON.stringify(history[historyIndex]) !== JSON.stringify(state)
+        ) {
+          history = history.slice(0, historyIndex + 1);
+          history.push(state);
+          historyIndex++;
+        }
+      }
+
+      function restoreHistory(index) {
+        if (index < 0 || index >= history.length) return;
+
+        // Remove all lines except the first
+        while (ul.children.length > 1) ul.removeChild(ul.lastChild);
+
+        // Recreate lines from history
+        history[index].forEach((val, i) => {
+          if (i === 0) {
+            const input = ul.children[0].querySelector(".input-overlay");
+            const highlight = ul.children[0].querySelector(".highlight-layer");
+            input.value = val;
+            highlight.innerHTML = highlightText(val);
+          } else {
+            const li = document.createElement("li");
+            li.innerHTML = `
+            <code>${i + 1}</code>
+            <div class="input-wrapper">
+              <div class="highlight-layer">${highlightText(val)}</div>
+              <input type="text" class="input-overlay" id="${i}" value="${val}" />
+            </div>`;
+            ul.appendChild(li);
+            bindOverlay(
+              li.querySelector(".input-overlay"),
+              li.querySelector(".highlight-layer")
+            );
+          }
+        });
+
+        line = history[index].length;
+      }
+
+      // Save initial state
+      saveHistory();
+
+      // Save on input
+      ul.addEventListener("input", saveHistory);
+
+      // Undo with Ctrl+Z
+      document.addEventListener("keydown", function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === "z") {
+          if (historyIndex > 0) {
+            historyIndex--;
+            restoreHistory(historyIndex);
+            ul.children[ul.children.length - 1]
+              .querySelector(".input-overlay")
+              .focus();
+            e.preventDefault();
+          }
+        }
+      });
+
+      // --- Add new line on Enter ---
+      document.body.addEventListener("keypress", (e) => {
+        if (e.key === "Enter") {
+          const li = document.createElement("li");
+          li.innerHTML = `
+          <code>${++line}</code>
+          <div class="input-wrapper">
+            <div class="highlight-layer"></div>
+            <input type="text" class="input-overlay" id="${line - 1}" />
+          </div>`;
+          ul.appendChild(li);
+
+          const input = li.querySelector(".input-overlay");
+          const highlight = li.querySelector(".highlight-layer");
+          bindOverlay(input, highlight);
+          input.focus();
+          saveHistory();
+        }
+      });
+
+      // --- Delete line on Backspace if empty ---
+      ul.addEventListener("keydown", function (e) {
+        if (e.key === "Backspace") {
+          let target = e.target;
+          if (
+            target.classList.contains("input-overlay") &&
+            target.value === "" &&
+            ul.children.length > 1
+          ) {
+            let li = target.closest("li");
+            let idx = Array.from(ul.children).indexOf(li);
+            ul.removeChild(li);
+
+            // Renumber lines
+            Array.from(ul.children).forEach((li, i) => {
+              li.querySelector("code").textContent = i + 1;
+              li.querySelector(".input-overlay").id = i;
+            });
+
+            line = ul.children.length;
+
+            // Focus previous line
+            if (idx > 0) {
+              ul.children[idx - 1].querySelector(".input-overlay").focus();
+            } else {
+              ul.children[0].querySelector(".input-overlay").focus();
+            }
+            saveHistory();
+            e.preventDefault();
+          }
+        }
+      });
+    </script>
+  </body>
+</html>
